@@ -1,0 +1,44 @@
+A project of Cybersecurity portal
+
+List of normal feature:
+1.showing the list of cybersecurity articles from the list of newsfeeds. it allow user to click the article and view the details of each retrieved article like the title, thumbnail, description, date, etc. whatever that is available. 
+Add a empty placeholder that is used to display AI summarization, AI recommendation and list of identified entity by AI. for now, let it be empty first.
+2.showing the list of vulnerability such as CVE. it allow user to click the CVE and view more details based on retrieve information.
+Add a empty placeholder that is used to display AI summarization, AI recommendation and list of identified entity by AI. for now, let it be empty first.
+3.Tech Stack Filtering: Users can define their specific hardware and software environment to automatically filter out noise and only see vulnerabilities that directly affect their infrastructure.
+4.In-App Alert Inbox: A dedicated notification center within the portal alerts users the moment a newly published vulnerability matches their tech stack and exceeds their defined severity threshold.
+5.Advanced Search and Bookmarking: A robust internal search engine allows analysts to quickly query historical CVEs and news articles, with the ability to bookmark items for ongoing threat investigations.
+6.Regex IoC Extraction: The background worker uses standard regular expressions to scan news articles and automatically list basic indicators (like IP addresses and file hashes) at the bottom of the article view.
+
+
+I do plan to add the AI features but let it be the last stage of project. for now, build the project without AI feature unless I specify it :
+1. Automated Role-Based Summarization: Background AI automatically generates executive and technical summaries of threat reports upon ingestion, allowing users to consume the insights without any prompt interface.
+2. Contextual Entity Extraction: The backend AI safely parses incoming articles to identify threat actors, malware, and malicious infrastructure, displaying them as clickable, static tags within the UI.
+3. Automated Localization: The system automatically translates complex English intelligence into accurate Japanese during the background ingestion phase, serving localized content natively to the end-user.
+4. Semantic Recommendation Engine: Instead of a vulnerable chatbot, the backend uses AI vector embeddings to automatically surface highly related historical CVEs and articles based on the specific threat the user is currently viewing.
+
+
+Data source for vulnerability:
+1.https://nvd.nist.gov/developers/vulnerabilities
+
+
+Data source for cybersecurity newsfeed:
+1.https://feeds.feedburner.com/TheHackersNews
+2.https://www.bleepingcomputer.com/feed/
+3.https://www.darkreading.com/rss.xml
+4.https://www.csoonline.com/feed/
+5.https://www.securityweek.com/rss
+
+
+The full system wise, I need UI, API and Automation Worker. UI and API is mostly to retrieved the stored data and stored data is coming from the Automation Worker that constantly pulling data from data source of vulnerability and cybersecurity newsfeed. ensure the stored data is not duplicate though (e.g., using CVE-ID as the unique identifier for vulnerabilities and the article URL or RSS GUID for newsfeeds).
+
+
+
+
+
+## Phase 7: AI Capabilities (Deferred to Final Stage)
+- [ ] Integrate background AI for Automated Role-Based Summarization during ingestion.
+- [ ] Integrate backend AI for Contextual Entity Extraction and update Frontend placeholders to render static tags.
+- [ ] Integrate translation API/model for Automated Localization (English to Japanese) during ingestion.
+- [ ] Generate vector embeddings for CVEs and Articles upon ingestion.
+- [ ] Implement Semantic Recommendation Engine API endpoint and populate Frontend placeholders with results.

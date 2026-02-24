@@ -1,0 +1,6 @@
+@CyberPortal.Api_HostAddress = http://localhost:5137
+
+GET {{CyberPortal.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

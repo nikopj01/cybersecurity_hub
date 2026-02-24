@@ -1,0 +1,62 @@
+name: CD
+
+on:
+  push:
+    branches:
+      - main
+
+env:
+  AR_LOCATION: us-central1
+  API_SERVICE_NAME: cyberportal-api
+  AUTOMATION_SERVICE_NAME: cyberportal-automation
+  API_IMAGE_NAME: cyberportal-api
+  AUTOMATION_IMAGE_NAME: cyberportal-automation
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Setup gcloud
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker auth for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.AR_LOCATION }}-docker.pkg.dev --quiet
+
+      - name: Build and push API image
+        run: |
+          docker build -t ${{ env.AR_LOCATION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/cyberportal/${{ env.API_IMAGE_NAME }}:${{ github.sha }} src/backend/api
+          docker push ${{ env.AR_LOCATION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/cyberportal/${{ env.API_IMAGE_NAME }}:${{ github.sha }}
+
+      - name: Build and push automation image
+        run: |
+          docker build -t ${{ env.AR_LOCATION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/cyberportal/${{ env.AUTOMATION_IMAGE_NAME }}:${{ github.sha }} src/backend/automation
+          docker push ${{ env.AR_LOCATION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/cyberportal/${{ env.AUTOMATION_IMAGE_NAME }}:${{ github.sha }}
+
+      - name: Deploy API to Cloud Run
+        run: |
+          gcloud run deploy ${{ env.API_SERVICE_NAME }} \
+            --image ${{ env.AR_LOCATION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/cyberportal/${{ env.API_IMAGE_NAME }}:${{ github.sha }} \
+            --region ${{ env.AR_LOCATION }} \
+            --platform managed \
+            --allow-unauthenticated
+
+      - name: Deploy automation to Cloud Run
+        run: |
+          gcloud run deploy ${{ env.AUTOMATION_SERVICE_NAME }} \
+            --image ${{ env.AR_LOCATION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/cyberportal/${{ env.AUTOMATION_IMAGE_NAME }}:${{ github.sha }} \
+            --region ${{ env.AR_LOCATION }} \
+            --platform managed \
+            --no-allow-unauthenticated
