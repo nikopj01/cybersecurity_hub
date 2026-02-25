@@ -22,7 +22,7 @@ function StatPanel({
 }
 
 export function DashboardPage() {
-  const articles = useArticles(1, 10);
+  const articles = useArticles({ page: 1, pageSize: 10 });
   const cves = useCves(1, 10);
   const articleCount = articles.data?.totalCount ?? 0;
   const cveCount = cves.data?.totalCount ?? 0;

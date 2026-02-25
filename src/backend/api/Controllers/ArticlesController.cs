@@ -1,3 +1,4 @@
+using CyberPortal.Api.DTOs.Articles;
 using CyberPortal.Api.Services.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 
@@ -15,9 +16,14 @@ public class ArticlesController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetPaged([FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default)
+    public async Task<IActionResult> GetPaged([FromQuery] GetArticlesQueryRequest request, CancellationToken cancellationToken = default)
     {
-        var result = await _articleService.GetPagedAsync(page, pageSize, cancellationToken);
+        var result = await _articleService.GetPagedAsync(
+            request.Page,
+            request.PageSize,
+            request.Title,
+            request.SourceName,
+            cancellationToken);
         return Ok(result);
     }
 

@@ -15,9 +15,21 @@ public class ArticleService : IArticleService
         _articleRepository = articleRepository;
     }
 
-    public async Task<PagedResult<ArticleSummaryDto>> GetPagedAsync(int page, int pageSize, CancellationToken cancellationToken)
+    public async Task<PagedResult<ArticleSummaryDto>> GetPagedAsync(
+        int page,
+        int pageSize,
+        string? title,
+        string? sourceName,
+        CancellationToken cancellationToken)
     {
-        var (items, totalCount) = await _articleRepository.GetPagedAsync(page, pageSize, cancellationToken);
+        var normalizedTitle = NormalizeFilter(title);
+        var normalizedSourceName = NormalizeFilter(sourceName);
+        var (items, totalCount) = await _articleRepository.GetPagedAsync(
+            page,
+            pageSize,
+            normalizedTitle,
+            normalizedSourceName,
+            cancellationToken);
         return new PagedResult<ArticleSummaryDto>
         {
             Items = items.Select(x => new ArticleSummaryDto
@@ -76,5 +88,15 @@ public class ArticleService : IArticleService
         {
             return Array.Empty<string>();
         }
+    }
+
+    private static string? NormalizeFilter(string? input)
+    {
+        if (string.IsNullOrWhiteSpace(input))
+        {
+            return null;
+        }
+
+        return input.Trim();
     }
 }

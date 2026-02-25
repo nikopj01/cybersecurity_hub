@@ -12,13 +12,32 @@ import type {
   TechStackItem,
 } from "../types/portal";
 
-export function useArticles(page: number, pageSize: number) {
+interface UseArticlesParams {
+  page: number;
+  pageSize: number;
+  title?: string;
+  sourceName?: string;
+}
+
+export function useArticles({ page, pageSize, title, sourceName }: UseArticlesParams) {
+  const normalizedTitle = title?.trim() ?? "";
+  const normalizedSourceName = sourceName?.trim() ?? "";
+
   return useQuery({
-    queryKey: ["articles", page, pageSize],
+    queryKey: ["articles", page, pageSize, normalizedTitle, normalizedSourceName],
     queryFn: async () => {
-      const response = await apiClient.get<PagedResult<ArticleSummary>>(
-        `/api/articles?page=${page}&pageSize=${pageSize}`
-      );
+      const queryParams = new URLSearchParams({
+        page: page.toString(),
+        pageSize: pageSize.toString(),
+      });
+      if (normalizedTitle.length > 0) {
+        queryParams.set("title", normalizedTitle);
+      }
+      if (normalizedSourceName.length > 0) {
+        queryParams.set("sourceName", normalizedSourceName);
+      }
+
+      const response = await apiClient.get<PagedResult<ArticleSummary>>(`/api/articles?${queryParams.toString()}`);
       return response.data;
     },
   });
