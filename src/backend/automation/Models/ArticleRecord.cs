@@ -19,5 +19,11 @@ public class ArticleRecord
     public string IocsJson { get; set; } = "[]";
 
     public string? ThumbnailUrl { get; set; }
+
+    public string? AiSummary { get; set; }
+
+    public string? AiRecommendation { get; set; }
+
+    public string? AiEntitiesJson { get; set; }
 }
 

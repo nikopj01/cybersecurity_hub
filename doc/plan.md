@@ -52,3 +52,6 @@
 - [x] Create `src/.github/workflows/ci.yml` (trigger on PR to `main`: lint, restore, xUnit tests).
 - [x] Create `src/.github/workflows/cd.yml` (trigger on merge to `main`: multi-stage Docker build, push to Artifact Registry, deploy to Cloud Run).
 - [x] Configure GitHub Repository Secrets for Workload Identity Federation.
+
+## Phase 7: Cost-First AI Enrichment
+- [x] Implement Vertex AI article enrichment with daily budget cap and fail-open ingestion behavior in `src/backend/automation/`.

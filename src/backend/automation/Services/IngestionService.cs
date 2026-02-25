@@ -13,6 +13,7 @@ public class IngestionService : IIngestionService
     private readonly INvdClient _nvdClient;
     private readonly IRssFeedClient _rssFeedClient;
     private readonly IIocExtractor _iocExtractor;
+    private readonly IArticleEnrichmentService _articleEnrichmentService;
     private readonly ILogger<IngestionService> _logger;
 
     public IngestionService(
@@ -20,12 +21,14 @@ public class IngestionService : IIngestionService
         INvdClient nvdClient,
         IRssFeedClient rssFeedClient,
         IIocExtractor iocExtractor,
+        IArticleEnrichmentService articleEnrichmentService,
         ILogger<IngestionService> logger)
     {
         _dbContext = dbContext;
         _nvdClient = nvdClient;
         _rssFeedClient = rssFeedClient;
         _iocExtractor = iocExtractor;
+        _articleEnrichmentService = articleEnrichmentService;
         _logger = logger;
     }
 
@@ -34,60 +37,67 @@ public class IngestionService : IIngestionService
         await _dbContext.Database.MigrateAsync(cancellationToken);
 
         var summary = new IngestionSummary();
-        var vulnerabilities = await _nvdClient.FetchAsync(cancellationToken);
-        foreach (var vulnerability in vulnerabilities)
+        try
         {
-            var existingCve = await _dbContext.Cves.FirstOrDefaultAsync(x => x.CveId == vulnerability.CveId, cancellationToken);
-            if (existingCve is not null)
+            var vulnerabilities = await _nvdClient.FetchAsync(cancellationToken);
+            foreach (var vulnerability in vulnerabilities)
             {
-                summary.SkippedDuplicateCves++;
-
-                if (string.IsNullOrWhiteSpace(existingCve.Description) && !string.IsNullOrWhiteSpace(vulnerability.Description))
+                var existingCve = await _dbContext.Cves.FirstOrDefaultAsync(x => x.CveId == vulnerability.CveId, cancellationToken);
+                if (existingCve is not null)
                 {
-                    existingCve.Description = vulnerability.Description;
+                    summary.SkippedDuplicateCves++;
+
+                    if (string.IsNullOrWhiteSpace(existingCve.Description) && !string.IsNullOrWhiteSpace(vulnerability.Description))
+                    {
+                        existingCve.Description = vulnerability.Description;
+                    }
+
+                    if (existingCve.CvssScore is null && vulnerability.CvssScore is not null)
+                    {
+                        existingCve.CvssScore = vulnerability.CvssScore;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(existingCve.Severity) && !string.IsNullOrWhiteSpace(vulnerability.Severity))
+                    {
+                        existingCve.Severity = vulnerability.Severity;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(existingCve.CveProgram) && !string.IsNullOrWhiteSpace(vulnerability.CveProgram))
+                    {
+                        existingCve.CveProgram = vulnerability.CveProgram;
+                    }
+
+                    if (existingCve.ProductStatusJson == "[]" && vulnerability.ProductStatuses.Count > 0)
+                    {
+                        existingCve.ProductStatusJson = JsonSerializer.Serialize(vulnerability.ProductStatuses);
+                    }
+
+                    if (existingCve.ReferencesJson == "[]" && vulnerability.References.Count > 0)
+                    {
+                        existingCve.ReferencesJson = JsonSerializer.Serialize(vulnerability.References);
+                    }
+
+                    continue;
                 }
 
-                if (existingCve.CvssScore is null && vulnerability.CvssScore is not null)
+                await _dbContext.Cves.AddAsync(new CveRecord
                 {
-                    existingCve.CvssScore = vulnerability.CvssScore;
-                }
-
-                if (string.IsNullOrWhiteSpace(existingCve.Severity) && !string.IsNullOrWhiteSpace(vulnerability.Severity))
-                {
-                    existingCve.Severity = vulnerability.Severity;
-                }
-
-                if (string.IsNullOrWhiteSpace(existingCve.CveProgram) && !string.IsNullOrWhiteSpace(vulnerability.CveProgram))
-                {
-                    existingCve.CveProgram = vulnerability.CveProgram;
-                }
-
-                if (existingCve.ProductStatusJson == "[]" && vulnerability.ProductStatuses.Count > 0)
-                {
-                    existingCve.ProductStatusJson = JsonSerializer.Serialize(vulnerability.ProductStatuses);
-                }
-
-                if (existingCve.ReferencesJson == "[]" && vulnerability.References.Count > 0)
-                {
-                    existingCve.ReferencesJson = JsonSerializer.Serialize(vulnerability.References);
-                }
-
-                continue;
+                    CveId = vulnerability.CveId,
+                    Description = vulnerability.Description,
+                    PublishedAtUtc = vulnerability.PublishedAtUtc,
+                    LastModifiedAtUtc = vulnerability.LastModifiedAtUtc,
+                    CvssScore = vulnerability.CvssScore,
+                    Severity = vulnerability.Severity,
+                    CveProgram = vulnerability.CveProgram,
+                    ProductStatusJson = JsonSerializer.Serialize(vulnerability.ProductStatuses),
+                    ReferencesJson = JsonSerializer.Serialize(vulnerability.References)
+                }, cancellationToken);
+                summary.InsertedCves++;
             }
-
-            await _dbContext.Cves.AddAsync(new CveRecord
-            {
-                CveId = vulnerability.CveId,
-                Description = vulnerability.Description,
-                PublishedAtUtc = vulnerability.PublishedAtUtc,
-                LastModifiedAtUtc = vulnerability.LastModifiedAtUtc,
-                CvssScore = vulnerability.CvssScore,
-                Severity = vulnerability.Severity,
-                CveProgram = vulnerability.CveProgram,
-                ProductStatusJson = JsonSerializer.Serialize(vulnerability.ProductStatuses),
-                ReferencesJson = JsonSerializer.Serialize(vulnerability.References)
-            }, cancellationToken);
-            summary.InsertedCves++;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "NVD ingestion failed for this run. Continuing with article ingestion.");
         }
 
         var articles = await _rssFeedClient.FetchAsync(cancellationToken);
@@ -114,6 +124,39 @@ public class IngestionService : IIngestionService
             }
 
             var iocs = _iocExtractor.Extract($"{article.Title} {article.Description}");
+            var enrichment = await _articleEnrichmentService.EnrichAsync(
+                new ArticleEnrichmentRequest
+                {
+                    SourceName = article.SourceName,
+                    Title = article.Title,
+                    Url = article.Url,
+                    Description = article.Description
+                },
+                cancellationToken);
+
+            if (enrichment.Attempted)
+            {
+                summary.EnrichmentAttempted++;
+            }
+
+            if (enrichment.Succeeded)
+            {
+                summary.EnrichmentSucceeded++;
+            }
+            else if (enrichment.Attempted)
+            {
+                summary.EnrichmentFailed++;
+            }
+
+            if (enrichment.SkippedForBudget)
+            {
+                summary.EnrichmentSkippedBudget++;
+            }
+
+            if (enrichment.SkippedForInput)
+            {
+                summary.EnrichmentSkippedInput++;
+            }
 
             await _dbContext.Articles.AddAsync(new ArticleRecord
             {
@@ -124,18 +167,26 @@ public class IngestionService : IIngestionService
                 Description = article.Description,
                 PublishedAtUtc = article.PublishedAtUtc,
                 IocsJson = JsonSerializer.Serialize(iocs),
-                ThumbnailUrl = article.ThumbnailUrl
+                ThumbnailUrl = article.ThumbnailUrl,
+                AiSummary = enrichment.AiSummary,
+                AiRecommendation = enrichment.AiRecommendation,
+                AiEntitiesJson = enrichment.AiEntitiesJson
             }, cancellationToken);
             summary.InsertedArticles++;
         }
 
         await _dbContext.SaveChangesAsync(cancellationToken);
         _logger.LogInformation(
-            "Ingestion complete. InsertedCves={InsertedCves} InsertedArticles={InsertedArticles} SkippedCves={SkippedCves} SkippedArticles={SkippedArticles}",
+            "Ingestion complete. InsertedCves={InsertedCves} InsertedArticles={InsertedArticles} SkippedCves={SkippedCves} SkippedArticles={SkippedArticles} EnrichmentAttempted={EnrichmentAttempted} EnrichmentSucceeded={EnrichmentSucceeded} EnrichmentFailed={EnrichmentFailed} EnrichmentSkippedBudget={EnrichmentSkippedBudget} EnrichmentSkippedInput={EnrichmentSkippedInput}",
             summary.InsertedCves,
             summary.InsertedArticles,
             summary.SkippedDuplicateCves,
-            summary.SkippedDuplicateArticles);
+            summary.SkippedDuplicateArticles,
+            summary.EnrichmentAttempted,
+            summary.EnrichmentSucceeded,
+            summary.EnrichmentFailed,
+            summary.EnrichmentSkippedBudget,
+            summary.EnrichmentSkippedInput);
 
         return summary;
     }

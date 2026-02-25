@@ -22,11 +22,39 @@ namespace CyberPortal.Automation.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("CyberPortal.Automation.Models.AiDailyUsage", b =>
+                {
+                    b.Property<DateOnly>("UsageDateUtc")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("ReservedUsd")
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<decimal>("SpentUsd")
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UsageDateUtc");
+
+                    b.ToTable("AiDailyUsages", (string)null);
+                });
+
             modelBuilder.Entity("CyberPortal.Automation.Models.ArticleRecord", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<string>("AiEntitiesJson")
+                        .HasColumnType("text");
+
+                    b.Property<string>("AiRecommendation")
+                        .HasColumnType("text");
+
+                    b.Property<string>("AiSummary")
+                        .HasColumnType("text");
 
                     b.Property<string>("Description")
                         .HasColumnType("text");
